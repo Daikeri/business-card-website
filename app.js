@@ -1,11 +1,8 @@
-const cards = Array.from(document.querySelectorAll('#photo-grid .photo-card'));
-const photos = cards.map(card => {
-  const image = card.querySelector('img');
-  return { src: card.href, preview: image.src, alt: image.alt };
-});
+const grid = document.querySelector('#photo-grid');
 const dialog = document.querySelector('.lightbox');
 const viewerImage = document.querySelector('#viewer-image');
 const stage = document.querySelector('#viewer-stage');
+const viewerPhotos = photos.map((_, index) => index);
 let current = 0;
 let trigger = null;
 let photoRequest = 0;
@@ -34,20 +31,30 @@ function loadOriginal(index, priority = 'low') {
   return entry;
 }
 
+function renderGallery() {
+  grid.replaceChildren(...photos.map((photo, index) => {
+    const button = document.createElement('button');
+    button.className = 'photo-card';
+    button.setAttribute('aria-label', `Открыть фотографию ${index + 1}`);
+    button.innerHTML = `<img src="${photo.preview}" alt="Фотография ${index + 1}" loading="lazy" decoding="async" width="600" height="800">`;
+    button.addEventListener('click', () => openPhoto(index, button));
+    return button;
+  }));
+}
 function showPhoto() {
-  const index = current;
+  const index = viewerPhotos[current];
   const photo = photos[index];
   const request = ++photoRequest;
   const original = loadOriginal(index, 'high');
   viewerImage.src = original.ready ? photo.src : photo.preview;
-  viewerImage.alt = photo.alt;
-  document.querySelector('#viewer-count').textContent = `${current + 1} / ${photos.length}`;
+  viewerImage.alt = `Фотография ${index + 1}`;
+  document.querySelector('#viewer-count').textContent = `${current + 1} / ${viewerPhotos.length}`;
   original.promise.then(ready => {
     if (ready && request === photoRequest && dialog.open) viewerImage.src = photo.src;
   });
 
   const neighbors = [-1, 1].map(offset =>
-    (current + offset + photos.length) % photos.length);
+    viewerPhotos[(current + offset + viewerPhotos.length) % viewerPhotos.length]);
   // Retain only the current photo and its neighbors in the decoded-image cache.
   const retained = new Set([index, ...neighbors]);
   for (const cachedIndex of originalCache.keys()) {
@@ -57,14 +64,14 @@ function showPhoto() {
 }
 function openPhoto(index, source) {
   trigger = source;
-  current = index;
+  current = viewerPhotos.indexOf(index);
   showPhoto();
   dialog.showModal();
   document.body.classList.add('viewer-open');
   document.querySelector('#close').focus();
 }
 function step(direction) {
-  current = (current + direction + photos.length) % photos.length;
+  current = (current + direction + viewerPhotos.length) % viewerPhotos.length;
   showPhoto();
 }
 document.querySelector('#previous').addEventListener('click', () => step(-1));
@@ -95,19 +102,7 @@ stage.addEventListener('touchend', event => {
   touchStart = null;
 }, { passive: true });
 stage.addEventListener('touchcancel', () => { touchStart = null; }, { passive: true });
-cards.forEach((card, index) => {
-  card.addEventListener('click', event => {
-    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-    event.preventDefault();
-    openPhoto(index, card);
-  });
-  card.addEventListener('keydown', event => {
-    if (event.key === ' ') {
-      event.preventDefault();
-      openPhoto(index, card);
-    }
-  });
-});
+renderGallery();
 document.querySelectorAll('[data-photo-index]').forEach(button => {
   button.addEventListener('click', () => openPhoto(Number(button.dataset.photoIndex), button));
 });
